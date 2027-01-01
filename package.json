@@ -1,0 +1,19 @@
+{
+  "name": "kanaflow",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Weighted and adaptive Japanese kana trainer with mastery heatmap and confusion-pair drills",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2",
+    "vitest": "^3.0.9"
+  }
+}
