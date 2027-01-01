@@ -44,12 +44,17 @@ interface DrillState {
   finishedSummary?: { answered: number; correct: number; label: string };
 }
 
+const ICONS = {
+  moon: `<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
+  sun: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`,
+  volume: `<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+};
+
 class KanaFlowApp {
   private root: HTMLElement;
   private state: PersistedKanaState;
   private activeTab: ActiveTab = 'practice';
 
-  // Practice round state
   private currentItem!: KanaItem;
   private listenChoices: KanaItem[] = [];
   private questionStartedAt = Date.now();
@@ -62,7 +67,6 @@ class KanaFlowApp {
   private fastTimer: number | null = null;
   private drillTickTimer: number | null = null;
 
-  // 30s Confusion drill
   private drill: DrillState = {
     active: false,
     label: '',
@@ -72,7 +76,6 @@ class KanaFlowApp {
     correct: 0,
   };
 
-  // Chart view filter state
   private chartScript: ScriptType = 'hiragana';
   private chartGroup: KanaGroup = 'seion';
   private selectedChartKanaId: string | null = null;
@@ -201,7 +204,7 @@ class KanaFlowApp {
     this.feedback = {
       ok: result.correct,
       text: result.correct
-        ? `正确！${this.currentItem.kana} = ${this.currentItem.romaji}（${(elapsedMs / 1000).toFixed(1)}s）`
+        ? `${this.currentItem.kana} = ${this.currentItem.romaji} · ${(elapsedMs / 1000).toFixed(1)}s`
         : result.feedbackText,
       tip,
       drillIds,
@@ -214,7 +217,7 @@ class KanaFlowApp {
 
     this.render();
 
-    const delayMs = result.correct ? 520 : tip ? 2100 : 1350;
+    const delayMs = result.correct ? 480 : tip ? 2000 : 1300;
     this.nextTimer = window.setTimeout(() => {
       if (this.drill.active && Date.now() >= this.drill.endsAt) {
         this.finishDrill();
@@ -232,7 +235,7 @@ class KanaFlowApp {
       customLabel ??
       (specificIds && specificIds.length >= 2
         ? specificIds.map((id) => KANA_BY_ID.get(id)?.kana ?? '').join(' / ')
-        : '易混假名专项');
+        : '易混假名');
 
     this.stopDrillTicker();
     this.drill = {
@@ -292,7 +295,7 @@ class KanaFlowApp {
       utter.rate = 0.88;
       window.speechSynthesis.speak(utter);
     } catch {
-      // Ignore synthesis errors
+      // ignore
     }
   }
 
@@ -319,29 +322,22 @@ class KanaFlowApp {
       <div class="app">
         <header class="topbar">
           <div class="brand">
-            <div class="brand-mark">あ</div>
-            <div>
-              <div class="brand-title">KanaFlow</div>
-              <div class="brand-sub">五十音权重与易混自适应训练</div>
-            </div>
+            <span class="brand-kana">あ</span>
+            <span class="brand-title">KanaFlow</span>
           </div>
 
-          <nav class="nav-tabs" aria-label="主视图切换">
+          <nav class="nav-tabs" aria-label="视图切换">
             <button type="button" class="nav-tab ${this.activeTab === 'practice' ? 'active' : ''}" data-tab="practice">练习</button>
-            <button type="button" class="nav-tab ${this.activeTab === 'chart' ? 'active' : ''}" data-tab="chart">五十音热力图</button>
-            <button type="button" class="nav-tab ${this.activeTab === 'insights' ? 'active' : ''}" data-tab="insights">弱项统计</button>
+            <button type="button" class="nav-tab ${this.activeTab === 'chart' ? 'active' : ''}" data-tab="chart">五十音图</button>
+            <button type="button" class="nav-tab ${this.activeTab === 'insights' ? 'active' : ''}" data-tab="insights">统计</button>
           </nav>
 
-          <button type="button" class="icon-btn" data-action="toggle-theme" title="切换浅色/深色主题">
-            ${this.state.settings.theme === 'dark' ? '☀️' : '🌙'}
+          <button type="button" class="icon-btn" data-action="toggle-theme" title="切换主题" aria-label="切换主题">
+            ${this.state.settings.theme === 'dark' ? ICONS.sun : ICONS.moon}
           </button>
         </header>
 
         ${bodyHtml}
-
-        <footer class="footer-note">
-          纯前端本地运行 · 无需登录 · 掌握热力图与易混统计保存在当前浏览器
-        </footer>
       </div>
     `;
 
@@ -353,14 +349,13 @@ class KanaFlowApp {
     const item = this.currentItem;
     const scriptLabel = item.script === 'hiragana' ? '平假名' : '片假名';
     const groupLabel =
-      item.group === 'seion' ? '清音' : item.group === 'dakuon' ? '浊音/半浊音' : '拗音';
+      item.group === 'seion' ? '清音' : item.group === 'dakuon' ? '浊音' : '拗音';
 
-    const promptMain = mode === 'write' ? item.romaji : mode === 'listen' ? '🔊' : item.kana;
     const promptSub =
       mode === 'write'
-        ? `请输入对应的${scriptLabel}（如：${item.script === 'hiragana' ? 'あ' : 'ア'}）`
+        ? `输入对应${scriptLabel}`
         : mode === 'listen'
-          ? `听发音，选出对应的${scriptLabel}`
+          ? `听发音，选${scriptLabel}`
           : `${scriptLabel} · ${groupLabel}`;
 
     const glyphState = this.feedback ? (this.feedback.ok ? 'ok' : 'wrong') : '';
@@ -370,20 +365,27 @@ class KanaFlowApp {
 
     const drillBannerHtml = this.drill.active
       ? `
-        <div class="drill-banner">
-          <span>⚡ 30 秒易混专项：${escapeHtml(this.drill.label)}（${this.drill.correct}/${this.drill.answered}）</span>
+        <div class="drill-bar">
+          <span>30秒专练 · ${escapeHtml(this.drill.label)}（${this.drill.correct}/${this.drill.answered}）</span>
           <div style="display:flex;align-items:center;gap:10px;">
-            <span data-drill-countdown>${leftSec}s</span>
+            <span class="mono-muted" data-drill-countdown>${leftSec}s</span>
             <button type="button" class="btn" style="padding:4px 10px;font-size:.78rem" data-action="stop-drill">结束</button>
           </div>
         </div>`
       : this.drill.finishedSummary
         ? `
-          <div class="tip-banner">
-            <span>✅ 专项完成（${escapeHtml(this.drill.finishedSummary.label)}）：30 秒内答对 <strong>${this.drill.finishedSummary.correct} / ${this.drill.finishedSummary.answered}</strong> 题</span>
-            <button type="button" class="btn" style="padding:4px 10px;font-size:.78rem" data-action="dismiss-summary">知道了</button>
+          <div class="note-line">
+            <span>专练结束（${escapeHtml(this.drill.finishedSummary.label)}）：答对 <strong>${this.drill.finishedSummary.correct} / ${this.drill.finishedSummary.answered}</strong></span>
+            <button type="button" class="btn" style="padding:4px 9px;font-size:.78rem" data-action="dismiss-summary">关闭</button>
           </div>`
         : '';
+
+    const stageMainHtml =
+      mode === 'listen'
+        ? `<button type="button" class="listen-trigger" data-action="speak" aria-label="播放发音">${ICONS.volume}</button>`
+        : `<div class="kana-glyph ${mode === 'write' ? 'romaji-prompt' : ''} ${glyphState}">
+             ${escapeHtml(mode === 'write' ? item.romaji : item.kana)}
+           </div>`;
 
     const inputAreaHtml =
       mode === 'listen'
@@ -406,7 +408,7 @@ class KanaFlowApp {
               id="kanaAnswerInput"
               class="answer-input"
               type="text"
-              placeholder="${mode === 'write' ? `输入${scriptLabel}` : '输入罗马音，如 shi / si'}"
+              placeholder="${mode === 'write' ? `输入${scriptLabel}` : '输入罗马音'}"
               ${this.awaitingNext ? 'disabled' : ''}
               autocapitalize="off"
               spellcheck="false"
@@ -420,30 +422,27 @@ class KanaFlowApp {
 
     return `
       <div class="toolbar-row">
-        <div class="pill-group">
-          <button type="button" class="mode-pill ${!this.drill.active && this.state.settings.mode === 'read' ? 'active' : ''}" data-mode="read">看假名写罗马音</button>
-          <button type="button" class="mode-pill ${!this.drill.active && this.state.settings.mode === 'write' ? 'active' : ''}" data-mode="write">看罗马音写假名</button>
-          <button type="button" class="mode-pill ${!this.drill.active && this.state.settings.mode === 'listen' ? 'active' : ''}" data-mode="listen">听音四选一</button>
+        <div class="seg-group">
+          <button type="button" class="seg-btn ${!this.drill.active && this.state.settings.mode === 'read' ? 'active' : ''}" data-mode="read">看假名</button>
+          <button type="button" class="seg-btn ${!this.drill.active && this.state.settings.mode === 'write' ? 'active' : ''}" data-mode="write">拼假名</button>
+          <button type="button" class="seg-btn ${!this.drill.active && this.state.settings.mode === 'listen' ? 'active' : ''}" data-mode="listen">听音</button>
         </div>
-        <button type="button" class="mode-pill drill ${this.drill.active ? 'active' : ''}" data-action="start-drill">⚡ 30秒易混专项</button>
+        <button type="button" class="seg-btn drill ${this.drill.active ? 'active' : ''}" data-action="start-drill">30秒易混专练</button>
       </div>
 
       ${drillBannerHtml}
 
-      <section class="practice-card">
-        <div class="card-meta">
-          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-            <span class="tag">连对 ${this.sessionStreak}</span>
-            ${this.lastReactionMs !== null ? `<span class="tag">上次 ${(this.lastReactionMs / 1000).toFixed(1)}s</span>` : ''}
-            ${this.state.settings.adaptiveBoost && !this.drill.active ? `<span class="tag">智能弱项加权中</span>` : ''}
+      <section class="practice-sheet">
+        <div class="sheet-meta">
+          <div class="sheet-meta-left">
+            <span>连对 ${this.sessionStreak}</span>
+            ${this.lastReactionMs !== null ? `<span class="meta-sep">/</span><span>${(this.lastReactionMs / 1000).toFixed(1)}s</span>` : ''}
           </div>
-          <button type="button" class="btn" style="padding:5px 10px;font-size:.8rem" data-action="speak">🔊 朗读</button>
+          <button type="button" class="icon-btn" data-action="speak" title="朗读" aria-label="朗读">${ICONS.volume}</button>
         </div>
 
         <div class="kana-stage">
-          <div class="kana-glyph ${glyphState}" ${mode === 'listen' ? 'style="cursor:pointer" data-action="speak"' : ''}>
-            ${escapeHtml(promptMain)}
-          </div>
+          ${stageMainHtml}
           <div class="kana-subhint">${escapeHtml(promptSub)}</div>
         </div>
 
@@ -455,11 +454,11 @@ class KanaFlowApp {
 
         ${
           this.feedback && !this.feedback.ok && (this.feedback.tip || this.feedback.drillIds)
-            ? `<div class="tip-banner">
-                <span>${this.feedback.tip ? `💡 辨析：${escapeHtml(this.feedback.tip)}` : '检测到易混假名，可以立刻做一组 30 秒专项巩固'}</span>
+            ? `<div class="note-line">
+                <span>${this.feedback.tip ? escapeHtml(this.feedback.tip) : '可以针对这组易混假名做 30 秒专项练习'}</span>
                 ${
                   this.feedback.drillIds
-                    ? `<button type="button" class="btn btn-primary" style="padding:5px 11px;font-size:.8rem" data-drill-pair="${escapeAttr(this.feedback.drillIds.join(','))}">30秒专练这组</button>`
+                    ? `<button type="button" class="btn btn-primary" style="padding:4px 10px;font-size:.78rem" data-drill-pair="${escapeAttr(this.feedback.drillIds.join(','))}">专练这组</button>`
                     : ''
                 }
               </div>`
@@ -467,50 +466,50 @@ class KanaFlowApp {
         }
       </section>
 
-      <section class="panel">
-        <div class="panel-head">
-          <span class="panel-title">出题权重与范围</span>
-          <button type="button" class="btn" style="padding:4px 10px;font-size:.78rem" data-action="toggle-controls">
-            ${this.controlsExpanded ? '收起 ▴' : '展开 ▾'}
+      <section class="section-block">
+        <div class="section-head">
+          <span class="section-title">出题权重与范围</span>
+          <button type="button" class="seg-btn" data-action="toggle-controls">
+            ${this.controlsExpanded ? '收起' : '展开'}
           </button>
         </div>
 
         ${
           this.controlsExpanded
             ? `
-              <div class="pill-group">
+              <div class="row-chips">
                 ${WEIGHT_PRESETS.map(
                   (p) =>
-                    `<button type="button" class="row-chip" data-preset="${escapeAttr(p.id)}">${escapeHtml(p.label)}</button>`,
+                    `<button type="button" class="row-chip" data-preset="${escapeAttr(p.id)}">${escapeHtml(p.label.replace('（原版默认）', ''))}</button>`,
                 ).join('')}
               </div>
 
               <div class="sliders-grid">
                 <div class="slider-item">
                   <div class="slider-label">
-                    <span>平假名权重</span>
-                    <span class="slider-val">${w.hiraganaBase} (${pct(w.hiraganaBase)}%)</span>
+                    <span>平假名</span>
+                    <span class="slider-val">${w.hiraganaBase} · ${pct(w.hiraganaBase)}%</span>
                   </div>
                   <input type="range" min="0" max="10" value="${w.hiraganaBase}" data-weight="hiraganaBase" />
                 </div>
                 <div class="slider-item">
                   <div class="slider-label">
-                    <span>平假拗音权重</span>
-                    <span class="slider-val">${w.hiraganaYouon} (${pct(w.hiraganaYouon)}%)</span>
+                    <span>平假拗音</span>
+                    <span class="slider-val">${w.hiraganaYouon} · ${pct(w.hiraganaYouon)}%</span>
                   </div>
                   <input type="range" min="0" max="10" value="${w.hiraganaYouon}" data-weight="hiraganaYouon" />
                 </div>
                 <div class="slider-item">
                   <div class="slider-label">
-                    <span>片假名权重</span>
-                    <span class="slider-val">${w.katakanaBase} (${pct(w.katakanaBase)}%)</span>
+                    <span>片假名</span>
+                    <span class="slider-val">${w.katakanaBase} · ${pct(w.katakanaBase)}%</span>
                   </div>
                   <input type="range" min="0" max="10" value="${w.katakanaBase}" data-weight="katakanaBase" />
                 </div>
                 <div class="slider-item">
                   <div class="slider-label">
-                    <span>片假拗音权重</span>
-                    <span class="slider-val">${w.katakanaYouon} (${pct(w.katakanaYouon)}%)</span>
+                    <span>片假拗音</span>
+                    <span class="slider-val">${w.katakanaYouon} · ${pct(w.katakanaYouon)}%</span>
                   </div>
                   <input type="range" min="0" max="10" value="${w.katakanaYouon}" data-weight="katakanaYouon" />
                 </div>
@@ -518,10 +517,8 @@ class KanaFlowApp {
 
               <div>
                 <div class="slider-label" style="margin-bottom:6px;">
-                  <span>按行筛选（已选 ${this.state.settings.selectedRows.length}/${ALL_ROWS.length} 行）</span>
-                  <span style="display:flex;gap:8px;">
-                    <button type="button" class="row-chip" style="padding:2px 8px;font-size:.74rem" data-action="rows-all">全选</button>
-                  </span>
+                  <span>行筛选（${this.state.settings.selectedRows.length}/${ALL_ROWS.length}）</span>
+                  <button type="button" class="row-chip" style="padding:2px 8px;font-size:.74rem" data-action="rows-all">全选</button>
                 </div>
                 <div class="row-chips">
                   ${ALL_ROWS.map(
@@ -536,19 +533,19 @@ class KanaFlowApp {
               <div class="toggle-bar">
                 <label class="toggle-item">
                   <input type="checkbox" data-setting="includeDakuon" ${this.state.settings.includeDakuon ? 'checked' : ''} />
-                  包含浊音 / 半浊音
+                  含浊音/半浊音
                 </label>
                 <label class="toggle-item">
                   <input type="checkbox" data-setting="adaptiveBoost" ${this.state.settings.adaptiveBoost ? 'checked' : ''} />
-                  智能弱项加权（自动多出易错/慢反应假名）
+                  薄弱项加权
                 </label>
                 <label class="toggle-item">
                   <input type="checkbox" data-setting="fastMode" ${this.state.settings.fastMode ? 'checked' : ''} />
-                  自动速记（2.2s 超时揭晓）
+                  限时速记 (2.2s)
                 </label>
                 <label class="toggle-item">
                   <input type="checkbox" data-setting="autoSpeak" ${this.state.settings.autoSpeak ? 'checked' : ''} />
-                  自动朗读假名
+                  自动朗读
                 </label>
               </div>
             `
@@ -567,12 +564,10 @@ class KanaFlowApp {
     if (this.chartGroup === 'youon') {
       gridHtml = `<div class="chart-grid youon">${items.map((item) => this.renderHeatCell(item)).join('')}</div>`;
     } else {
-      // Arrange by row x 5 columns (a, i, u, e, o)
       const rows = Array.from(new Set(items.map((i) => i.row)));
       const cells: string[] = [];
       for (const row of rows) {
         const rowItems = items.filter((i) => i.row === row);
-        // Handle ha-row having both ば行 and ぱ行 in dakuon
         if (this.chartGroup === 'dakuon' && row === 'ha') {
           const ba = rowItems.slice(0, 5);
           const pa = rowItems.slice(5, 10);
@@ -596,47 +591,44 @@ class KanaFlowApp {
     const inspectedStat = inspected ? this.state.stats[inspected.id] : undefined;
 
     return `
-      <section class="panel">
-        <div class="toolbar-row">
-          <div class="pill-group">
-            <button type="button" class="mode-pill ${this.chartScript === 'hiragana' ? 'active' : ''}" data-chart-script="hiragana">平假名</button>
-            <button type="button" class="mode-pill ${this.chartScript === 'katakana' ? 'active' : ''}" data-chart-script="katakana">片假名</button>
-          </div>
-          <div class="pill-group">
-            <button type="button" class="row-chip ${this.chartGroup === 'seion' ? 'active' : ''}" data-chart-group="seion">清音</button>
-            <button type="button" class="row-chip ${this.chartGroup === 'dakuon' ? 'active' : ''}" data-chart-group="dakuon">浊音/半浊音</button>
-            <button type="button" class="row-chip ${this.chartGroup === 'youon' ? 'active' : ''}" data-chart-group="youon">拗音</button>
-          </div>
+      <div class="toolbar-row">
+        <div class="seg-group">
+          <button type="button" class="seg-btn ${this.chartScript === 'hiragana' ? 'active' : ''}" data-chart-script="hiragana">平假名</button>
+          <button type="button" class="seg-btn ${this.chartScript === 'katakana' ? 'active' : ''}" data-chart-script="katakana">片假名</button>
         </div>
-
-        <div class="heatmap-legend">
-          <span>点击任意假名可听发音并查看详情：</span>
-          <span><i class="legend-dot" style="background:var(--heat-unseen)"></i>未练</span>
-          <span><i class="legend-dot" style="background:var(--heat-weak)"></i>易错 (&lt;70%)</span>
-          <span><i class="legend-dot" style="background:var(--heat-learning)"></i>巩固中</span>
-          <span><i class="legend-dot" style="background:var(--heat-mastered)"></i>已熟练</span>
+        <div class="seg-group">
+          <button type="button" class="seg-btn ${this.chartGroup === 'seion' ? 'active' : ''}" data-chart-group="seion">清音</button>
+          <button type="button" class="seg-btn ${this.chartGroup === 'dakuon' ? 'active' : ''}" data-chart-group="dakuon">浊音</button>
+          <button type="button" class="seg-btn ${this.chartGroup === 'youon' ? 'active' : ''}" data-chart-group="youon">拗音</button>
         </div>
+      </div>
 
-        ${
-          inspected
-            ? `<div class="tip-banner">
-                <div>
-                  <strong style="font-size:1.15rem">${escapeHtml(inspected.kana)}</strong>
-                  <span style="margin-left:8px;font-weight:700">${escapeHtml(inspected.romaji)}</span>
-                  <span style="margin-left:8px;color:var(--text-muted)">对应${inspected.script === 'hiragana' ? '片假名' : '平假名'}：${escapeHtml(inspected.pairKana)}</span>
-                  ${
-                    inspectedStat && inspectedStat.seen > 0
-                      ? `<span style="margin-left:10px;color:var(--text-muted)">正确率 ${Math.round((inspectedStat.correct / inspectedStat.seen) * 100)}%（${inspectedStat.correct}/${inspectedStat.seen}）· 均速 ${(inspectedStat.totalMs / inspectedStat.seen / 1000).toFixed(1)}s</span>`
-                      : `<span style="margin-left:10px;color:var(--text-muted)">尚未练习</span>`
-                  }
-                </div>
-                <button type="button" class="btn" style="padding:4px 10px;font-size:.8rem" data-speak-char="${escapeAttr(inspected.kana)}">🔊 再听一次</button>
-              </div>`
-            : ''
-        }
+      <div class="heatmap-legend">
+        <span><i class="legend-dot" style="background:var(--heat-unseen)"></i>未练</span>
+        <span><i class="legend-dot" style="background:var(--heat-weak)"></i>易错</span>
+        <span><i class="legend-dot" style="background:var(--heat-learning)"></i>巩固中</span>
+        <span><i class="legend-dot" style="background:var(--heat-mastered)"></i>熟练</span>
+      </div>
 
-        ${gridHtml}
-      </section>
+      ${
+        inspected
+          ? `<div class="note-line">
+              <div>
+                <span style="font-family:var(--font-kana);font-size:1.25rem;font-weight:700">${escapeHtml(inspected.kana)}</span>
+                <span style="margin-left:8px;font-family:var(--font-mono);font-weight:600">${escapeHtml(inspected.romaji)}</span>
+                <span style="margin-left:10px;color:var(--text-muted)">对应：${escapeHtml(inspected.pairKana)}</span>
+                ${
+                  inspectedStat && inspectedStat.seen > 0
+                    ? `<span style="margin-left:10px;color:var(--text-muted)">${inspectedStat.correct}/${inspectedStat.seen} · ${(inspectedStat.totalMs / inspectedStat.seen / 1000).toFixed(1)}s</span>`
+                    : ''
+                }
+              </div>
+              <button type="button" class="btn" style="padding:4px 9px;font-size:.78rem" data-speak-char="${escapeAttr(inspected.kana)}">${ICONS.volume} 读音</button>
+            </div>`
+          : ''
+      }
+
+      ${gridHtml}
     `;
   }
 
@@ -679,37 +671,43 @@ class KanaFlowApp {
     const confusions = getTopConfusionPairs(this.state.confusions, 6);
 
     return `
-      <div class="kpi-grid">
-        <div class="kpi-card"><div class="kpi-val">${this.state.totalAnswered}</div><div class="kpi-lbl">累计答题</div></div>
-        <div class="kpi-card"><div class="kpi-val">${acc}%</div><div class="kpi-lbl">总正确率</div></div>
-        <div class="kpi-card"><div class="kpi-val">${avgMs > 0 ? `${(avgMs / 1000).toFixed(1)}s` : '-'}</div><div class="kpi-lbl">平均反应</div></div>
-        <div class="kpi-card"><div class="kpi-val">${totalMastered}/${KANA_LIST.length}</div><div class="kpi-lbl">已熟练假名</div></div>
+      <div class="kpi-strip">
+        <div class="kpi-cell"><div class="kpi-val">${this.state.totalAnswered}</div><div class="kpi-lbl">答题数</div></div>
+        <div class="kpi-cell"><div class="kpi-val">${acc}%</div><div class="kpi-lbl">正确率</div></div>
+        <div class="kpi-cell"><div class="kpi-val">${avgMs > 0 ? `${(avgMs / 1000).toFixed(1)}s` : '-'}</div><div class="kpi-lbl">平均用时</div></div>
+        <div class="kpi-cell"><div class="kpi-val">${totalMastered}/${KANA_LIST.length}</div><div class="kpi-lbl">已熟练</div></div>
       </div>
 
-      <section class="panel">
-        <div class="panel-head">
-          <span class="panel-title">易混淆假名诊断</span>
-          <button type="button" class="btn btn-primary" style="padding:5px 11px;font-size:.8rem" data-action="start-drill">⚡ 30秒综合专练</button>
+      <section class="section-block">
+        <div class="section-head">
+          <span class="section-title">易混淆记录</span>
+          <button type="button" class="btn btn-primary" style="padding:5px 10px;font-size:.8rem" data-action="start-drill">30秒专练</button>
         </div>
         ${
           confusions.length > 0
-            ? confusions
-                .map((pair) => {
-                  const left = KANA_BY_ID.get(pair.leftId)!;
-                  const right = KANA_BY_ID.get(pair.rightId)!;
-                  return `
-                    <div class="list-item">
-                      <div>
-                        <strong>${escapeHtml(left.kana)} (${escapeHtml(left.romaji)}) ↔ ${escapeHtml(right.kana)} (${escapeHtml(right.romaji)})</strong>
-                        <span class="tag" style="margin-left:8px;">混淆 ${pair.count} 次</span>
-                        ${pair.tip ? `<div style="font-size:.8rem;color:var(--text-muted);margin-top:4px;">💡 ${escapeHtml(pair.tip)}</div>` : ''}
-                      </div>
-                      <button type="button" class="btn" style="padding:5px 10px;font-size:.8rem" data-drill-pair="${escapeAttr(`${left.id},${right.id}`)}">专练这组</button>
-                    </div>`;
-                })
-                .join('')
-            : `<div style="font-size:.85rem;color:var(--text-muted);">目前还没有检测到混淆记录。也可以直接从经典易混组开始 30 秒专项：</div>
-               <div class="pill-group">
+            ? `<div class="data-list">
+                ${confusions
+                  .map((pair) => {
+                    const left = KANA_BY_ID.get(pair.leftId)!;
+                    const right = KANA_BY_ID.get(pair.rightId)!;
+                    return `
+                      <div class="list-row">
+                        <div>
+                          <span style="font-family:var(--font-kana);font-size:1.1rem;font-weight:700">${escapeHtml(left.kana)}</span>
+                          <span class="mono-muted">(${escapeHtml(left.romaji)})</span>
+                          <span style="margin:0 6px;color:var(--text-muted)">/</span>
+                          <span style="font-family:var(--font-kana);font-size:1.1rem;font-weight:700">${escapeHtml(right.kana)}</span>
+                          <span class="mono-muted">(${escapeHtml(right.romaji)})</span>
+                          <span class="mono-muted" style="margin-left:10px;">×${pair.count}</span>
+                          ${pair.tip ? `<div style="font-size:.79rem;color:var(--text-muted);margin-top:3px;">${escapeHtml(pair.tip)}</div>` : ''}
+                        </div>
+                        <button type="button" class="btn" style="padding:4px 9px;font-size:.78rem" data-drill-pair="${escapeAttr(`${left.id},${right.id}`)}">专练</button>
+                      </div>`;
+                  })
+                  .join('')}
+              </div>`
+            : `<div style="font-size:.84rem;color:var(--text-muted);">暂无混淆记录，也可以直接练常见易混组：</div>
+               <div class="row-chips">
                  ${CLASSIC_CONFUSION_GROUPS.slice(0, 5)
                    .map(
                      (g) =>
@@ -720,45 +718,43 @@ class KanaFlowApp {
         }
       </section>
 
-      <section class="panel">
-        <div class="panel-head">
-          <span class="panel-title">待加强假名 Top 8</span>
+      <section class="section-block">
+        <div class="section-head">
+          <span class="section-title">薄弱假名</span>
         </div>
         ${
           weakItems.length > 0
-            ? weakItems
-                .map(
-                  (w) => `
-                  <div class="list-item">
-                    <div>
-                      <strong style="font-size:1.15rem">${escapeHtml(w.item.kana)}</strong>
-                      <span style="margin-left:8px;font-weight:600">${escapeHtml(w.item.romaji)}</span>
-                      <span style="margin-left:8px;font-size:.8rem;color:var(--text-muted)">${w.item.script === 'hiragana' ? '平假名' : '片假名'}</span>
-                    </div>
-                    <div style="display:flex;gap:8px;align-items:center;font-size:.82rem;">
-                      <span class="tag">正确率 ${w.accuracy}% (${w.stat.correct}/${w.stat.seen})</span>
-                      <span class="tag">${(w.stat.totalMs / w.stat.seen / 1000).toFixed(1)}s</span>
-                    </div>
-                  </div>`,
-                )
-                .join('')
-            : `<div style="font-size:.85rem;color:var(--text-muted);">开始练习后，这里会自动汇总你的薄弱假名与反应速度。</div>`
+            ? `<div class="data-list">
+                ${weakItems
+                  .map(
+                    (w) => `
+                    <div class="list-row">
+                      <div>
+                        <span style="font-family:var(--font-kana);font-size:1.2rem;font-weight:700">${escapeHtml(w.item.kana)}</span>
+                        <span style="margin-left:8px;font-family:var(--font-mono)">${escapeHtml(w.item.romaji)}</span>
+                        <span style="margin-left:8px;font-size:.78rem;color:var(--text-muted)">${w.item.script === 'hiragana' ? '平假名' : '片假名'}</span>
+                      </div>
+                      <div class="mono-muted">${w.accuracy}% (${w.stat.correct}/${w.stat.seen}) · ${(w.stat.totalMs / w.stat.seen / 1000).toFixed(1)}s</div>
+                    </div>`,
+                  )
+                  .join('')}
+              </div>`
+            : `<div style="font-size:.84rem;color:var(--text-muted);">暂无练习记录。</div>`
         }
       </section>
 
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-top:1px solid var(--border);padding-top:14px;">
         <div style="display:flex;gap:8px;">
-          <button type="button" class="btn" data-action="export-backup">⬇ 导出进度 JSON</button>
-          <button type="button" class="btn" data-action="trigger-import">⬆ 恢复备份</button>
+          <button type="button" class="btn" data-action="export-backup">导出 JSON</button>
+          <button type="button" class="btn" data-action="trigger-import">恢复备份</button>
           <input type="file" id="kanaBackupInput" accept=".json" style="display:none" />
         </div>
-        <button type="button" class="btn btn-danger" data-action="reset-all">重置全部进度</button>
+        <button type="button" class="btn btn-danger" data-action="reset-all">重置记录</button>
       </div>
     `;
   }
 
   private bindEvents(): void {
-    // Nav tabs
     this.root.querySelectorAll<HTMLElement>('[data-tab]').forEach((el) => {
       el.addEventListener('click', () => {
         this.activeTab = el.dataset.tab as ActiveTab;
@@ -772,7 +768,6 @@ class KanaFlowApp {
       });
     });
 
-    // Mode buttons
     this.root.querySelectorAll<HTMLElement>('[data-mode]').forEach((el) => {
       el.addEventListener('click', () => {
         if (this.drill.active) {
@@ -787,22 +782,18 @@ class KanaFlowApp {
       });
     });
 
-    // Answer form
     this.root.querySelector<HTMLFormElement>('#answerForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const input = this.root.querySelector<HTMLInputElement>('#kanaAnswerInput');
       this.submitAnswer(input?.value ?? '');
     });
 
-    // Listen mode choices
     this.root.querySelectorAll<HTMLElement>('[data-listen-choice]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const kana = btn.dataset.listenChoice ?? '';
-        this.submitAnswer(kana);
+        this.submitAnswer(btn.dataset.listenChoice ?? '');
       });
     });
 
-    // Weight sliders
     this.root.querySelectorAll<HTMLInputElement>('[data-weight]').forEach((slider) => {
       slider.addEventListener('input', () => {
         const key = slider.dataset.weight as keyof typeof this.state.settings.weights;
@@ -812,7 +803,6 @@ class KanaFlowApp {
       });
     });
 
-    // Weight presets
     this.root.querySelectorAll<HTMLElement>('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const preset = WEIGHT_PRESETS.find((p) => p.id === btn.dataset.preset);
@@ -825,7 +815,6 @@ class KanaFlowApp {
       });
     });
 
-    // Row filters
     this.root.querySelectorAll<HTMLElement>('[data-row]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const row = btn.dataset.row as KanaRow;
@@ -842,7 +831,6 @@ class KanaFlowApp {
       });
     });
 
-    // Settings checkboxes
     this.root.querySelectorAll<HTMLInputElement>('[data-setting]').forEach((cb) => {
       cb.addEventListener('change', () => {
         const key = cb.dataset.setting as 'includeDakuon' | 'adaptiveBoost' | 'fastMode' | 'autoSpeak';
@@ -853,7 +841,6 @@ class KanaFlowApp {
       });
     });
 
-    // Chart switches & cells
     this.root.querySelectorAll<HTMLElement>('[data-chart-script]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.chartScript = btn.dataset.chartScript as ScriptType;
@@ -886,7 +873,6 @@ class KanaFlowApp {
       });
     });
 
-    // Confusion drill triggers
     this.root.querySelectorAll<HTMLElement>('[data-drill-pair]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const ids = (btn.dataset.drillPair ?? '').split(',').filter(Boolean);
@@ -894,7 +880,6 @@ class KanaFlowApp {
       });
     });
 
-    // Generic actions
     this.root.querySelectorAll<HTMLElement>('[data-action]').forEach((el) => {
       el.addEventListener('click', () => {
         const act = el.dataset.action;
